@@ -25,6 +25,7 @@ substitutions:
 ################################################################################################################
 
 esphome:
+  compile_process_limit: 2
   name: ${name}
   friendly_name: ${friendly_name}
   on_boot:
@@ -74,8 +75,45 @@ psram:
 logger:
 
 api:
-#  encryption:
-#    key: "2qSdfsgfrthhtu656u5hje42rgfth4"
+  actions:
+    - action: radar_sync
+      variables:
+        payload: string
+      then:
+        - lambda: |-
+            if (payload.size() > 16384) return;
+            json::parse_json(payload, [](JsonObject root) -> bool {
+              if (root["version"].as<int>() != 1 || !root["targets"].is<JsonArray>()) return false;
+              JsonArray targets = root["targets"].as<JsonArray>();
+              if (targets.size() > 32) return false;
+              std::vector<std::string> ids, names, statuses;
+              for (JsonObject item : targets) {
+                if (!item["id"].is<const char*>() || !item["name"].is<const char*>()) return false;
+                std::string eid = item["id"].as<std::string>();
+                std::string name = item["name"].as<std::string>();
+                if (eid.size() > 255 || name.size() > 256 || name.find('\n') != std::string::npos) return false;
+                if (std::find(ids.begin(), ids.end(), eid) != ids.end()) return false;
+                ids.push_back(eid);
+                names.push_back(name);
+                statuses.push_back(item["located"].as<bool>() ? "Posición disponible\nAntigüedad GPS desconocida" : "Sin ubicación GPS");
+              }
+              std::string owner = "Selecciona portador en HA";
+              if (root["owner"].is<JsonObject>()) {
+                owner = "Portador: " + root["owner"]["name"].as<std::string>();
+                if (!root["owner"]["located"].as<bool>()) owner += " (sin ubicación)";
+              }
+              id(radar_ids) = std::move(ids);
+              id(radar_names) = std::move(names);
+              id(radar_statuses) = std::move(statuses);
+              id(radar_owner) = owner;
+              id(radar_overflow) = root["overflow"].as<int>();
+              id(radar_received) = true;
+              id(radar_last_sync) = millis();
+              return true;
+            });
+        - script.execute: radar_refresh
+
+json:
 
 ota:
   - platform: esphome
@@ -96,6 +134,39 @@ external_components:
     refresh: 1s
 
 binary_sensor:
+  # Only awake presses begun on Home enter the single/double gesture recognizer.
+  - platform: template
+    id: radar_home_button
+    internal: true
+    on_multi_click:
+      - timing:
+          - ON for 20ms to 699ms
+          - OFF for at least 300ms
+        invalid_cooldown: 0ms
+        then:
+          - if:
+              condition:
+                and:
+                  - lvgl.page.is_showing: page_home
+                  - lambda: return !id(button_a_wake_only);
+              then:
+                - script.execute: radar_refresh
+                - lvgl.page.show: page_radar
+      - timing:
+          - ON for 20ms to 699ms
+          - OFF for at most 299ms
+          - ON for 20ms to 699ms
+          - OFF for at least 20ms
+        invalid_cooldown: 0ms
+        then:
+          - if:
+              condition:
+                and:
+                  - lvgl.page.is_showing: page_home
+                  - lambda: return !id(button_a_wake_only);
+              then:
+                - lvgl.page.show: page_devices
+
   - platform: gpio
     id: button_a
     name: "Button Yellow"
@@ -112,6 +183,15 @@ binary_sensor:
     on_press:
       - lambda: |-
           id(button_a_wake_only) = !id(screen_enabled);
+      - if:
+          condition:
+            and:
+              - lambda: return !id(button_a_wake_only);
+              - lvgl.page.is_showing: page_home
+          then:
+            - binary_sensor.template.publish:
+                id: radar_home_button
+                state: ON
       - script.execute: screen_activity
       - if:
           condition:
@@ -120,6 +200,9 @@ binary_sensor:
             - switch.turn_on: stopwatch_screen
     on_release:
       - script.execute: screen_activity
+      - binary_sensor.template.publish:
+          id: radar_home_button
+          state: OFF
     # Short press is handled on release; a long press never moves the list.
     on_click:
       min_length: 20ms
@@ -131,9 +214,16 @@ binary_sensor:
             then:
               - if:
                   condition:
+                    lvgl.page.is_showing: page_radar
+                  then:
+                    - script.execute:
+                        id: radar_move
+                        direction: -1
+              - if:
+                  condition:
                     lvgl.page.is_showing: page_home
                   then:
-                    - lvgl.page.show: page_devices
+                    - lambda: return;  // Home uses single/double click recognition below.
                   else:
                     - if:
                         condition:
@@ -170,7 +260,9 @@ binary_sensor:
               then:
                 - if:
                     condition:
-                      lvgl.page.is_showing: page_devices
+                      or:
+                        - lvgl.page.is_showing: page_devices
+                        - lvgl.page.is_showing: page_radar
                     then:
                       - lvgl.page.show: page_home
                     else:
@@ -223,6 +315,13 @@ binary_sensor:
             condition:
               lambda: return !id(button_b_wake_only);
             then:
+              - if:
+                  condition:
+                    lvgl.page.is_showing: page_radar
+                  then:
+                    - script.execute:
+                        id: radar_move
+                        direction: 1
               - if:
                   condition:
                     or:
@@ -290,6 +389,26 @@ binary_sensor:
 
 
 globals:
+  - id: radar_ids
+    type: std::vector<std::string>
+  - id: radar_names
+    type: std::vector<std::string>
+  - id: radar_statuses
+    type: std::vector<std::string>
+  - id: radar_owner
+    type: std::string
+    initial_value: '"Selecciona portador en HA"'
+  - id: radar_selected
+    type: std::string
+  - id: radar_last_sync
+    type: uint32_t
+    initial_value: '0'
+  - id: radar_received
+    type: bool
+    initial_value: 'false'
+  - id: radar_overflow
+    type: int
+    initial_value: '0'
   # Persist configuration, but never restore an armed/ringing schedule after reboot.
   - id: timer_config_seconds
     type: int
@@ -411,6 +530,52 @@ globals:
 # Navigation automatically counts the rows in devices_list.
 # direction: -1 = previous, 1 = next, 0 = refresh.
 script:
+  - id: radar_refresh
+    then:
+      - lambda: |-
+          FixedVector<const char *> options;
+          options.init(std::max(size_t(1), id(radar_names).size()));
+          int selected = 0;
+          for (size_t i = 0; i < id(radar_ids).size(); i++) {
+            options.push_back(id(radar_names)[i].c_str());
+            if (id(radar_ids)[i] == id(radar_selected)) selected = i;
+          }
+          if (options.empty()) options.push_back("Sin objetivos");
+          id(roller_radar_targets)->set_options(std::move(options));
+          id(roller_radar_targets)->set_selected_index(selected, LV_ANIM_OFF);
+          lv_label_set_text(id(lbl_radar_owner), id(radar_owner).c_str());
+          if (id(radar_ids).empty()) id(radar_selected).clear();
+          else id(radar_selected) = id(radar_ids)[selected];
+      - script.execute: radar_selection_refresh
+
+  - id: radar_selection_refresh
+    then:
+      - lambda: |-
+          int selected = id(roller_radar_targets)->get_selected_index();
+          std::string detail = "Esperando integración HA";
+          if (id(radar_received)) {
+            detail = "Sin personas con tracker\nni trackers adicionales";
+            if (selected < static_cast<int>(id(radar_ids).size())) {
+              id(radar_selected) = id(radar_ids)[selected];
+              detail = id(radar_statuses)[selected];
+            }
+            if (millis() - id(radar_last_sync) > 90000U) detail = "Sin conexión con HA\nLista guardada en memoria";
+            if (id(radar_overflow) > 0) detail += "\nLímite de 32 objetivos";
+          }
+          lv_label_set_text(id(lbl_radar_detail), detail.c_str());
+          if (id(radar_target_sensor).state != id(radar_selected))
+            id(radar_target_sensor).publish_state(id(radar_selected));
+
+  - id: radar_move
+    parameters:
+      direction: int
+    then:
+      - lambda: |-
+          const int count = id(radar_ids).size();
+          if (!count) return;
+          const int next = (static_cast<int>(id(roller_radar_targets)->get_selected_index()) + direction + count) % count;
+          id(roller_radar_targets)->set_selected_index(next, LV_ANIM_ON);
+      - script.execute: radar_selection_refresh
   # Configuration is shared by the local editor and the HA controls.
   - id: alarm_load_configuration
     then:
@@ -1176,6 +1341,16 @@ stopwatch_power:
   reset_pulse: true
 
 text_sensor:
+  - platform: template
+    id: radar_api_marker
+    name: "Radar API"
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: return {"${name}"};
+  - platform: template
+    id: radar_target_sensor
+    name: "Radar objetivo"
+    update_interval: never
   - platform: template
     id: ha_timer_state
     name: "Timer estado"
@@ -2047,6 +2222,64 @@ lvgl:
             text_opa: 30%
 
 
+
+    - id: page_radar
+      bg_color: 0x000000
+      widgets:
+        - label:
+            text: "Radar"
+            align: TOP_MID
+            y: 30
+            text_font: font_clock
+            text_color: 0x00FF00
+        - label:
+            id: lbl_radar_owner
+            text: "Selecciona portador en HA"
+            align: TOP_MID
+            y: 78
+            width: 310
+            text_align: CENTER
+            long_mode: WRAP
+            text_font: font_date
+            text_color: 0x00AA00
+        - roller:
+            id: roller_radar_targets
+            align: CENTER
+            y: -15
+            width: 310
+            visible_row_count: 3
+            mode: NORMAL
+            options: ["Sin objetivos"]
+            text_font: font_device
+            text_color: 0x3B793B
+            bg_color: 0x000000
+            border_color: 0x00FF00
+            border_width: 1
+            selected:
+              bg_color: 0x073007
+              text_color: 0x00FF00
+            on_change:
+              - script.execute: screen_activity
+              - script.execute: radar_selection_refresh
+        - label:
+            id: lbl_radar_detail
+            text: "Esperando integración HA"
+            align: CENTER
+            y: 105
+            width: 320
+            text_align: CENTER
+            long_mode: WRAP
+            text_font: font_date
+            text_color: 0x00AA00
+        - image:
+            src: icon_home
+            align: BOTTOM_MID
+            y: -25
+            image_recolor: 0x00FF00
+            image_recolor_opa: COVER
+            clickable: true
+            on_click:
+              - lvgl.page.show: page_home
 
     - id: page_devices
       bg_color: 0x000000
@@ -3228,6 +3461,9 @@ lvgl:
 
 
 interval:
+  - interval: 5s
+    then:
+      - script.execute: radar_selection_refresh
   - interval: 1s
     then:
       - if:
