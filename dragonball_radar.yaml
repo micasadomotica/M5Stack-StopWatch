@@ -1346,7 +1346,30 @@ text_sensor:
     name: "Radar API"
     entity_category: diagnostic
     update_interval: 30s
-    lambda: return {"${name}"};
+    lambda: return std::string(App.get_name().c_str());
+  - platform: template
+    name: "Radar pantalla"
+    entity_category: diagnostic
+    update_interval: 2s
+    lambda: |-
+      if (!id(screen_enabled)) return {"Apagada"};
+      if (id(page_radar)->is_showing()) return {"Radar"};
+      if (id(page_home)->is_showing()) return {"Inicio"};
+      return {"Otra"};
+  - platform: template
+    name: "Radar catálogo"
+    entity_category: diagnostic
+    update_interval: 5s
+    lambda: |-
+      if (!id(radar_received)) return {"Esperando HA"};
+      if (millis() - id(radar_last_sync) > 90000U) return {"Sin conexión con HA"};
+      std::string names;
+      for (const auto &name : id(radar_names)) {
+        if (names.size() + name.size() + 2 > 230) break;
+        if (!names.empty()) names += ", ";
+        names += name;
+      }
+      return names.empty() ? std::string("Sin objetivos") : names;
   - platform: template
     id: radar_target_sensor
     name: "Radar objetivo"
@@ -1756,6 +1779,14 @@ sensor:
       return remaining_ms > 0 ? (static_cast<uint32_t>(remaining_ms) + 999) / 1000 : 0;
 
 button:
+  - platform: template
+    name: "Radar abrir"
+    entity_category: diagnostic
+    on_press:
+      - switch.turn_on: stopwatch_screen
+      - script.execute: screen_activity
+      - script.execute: radar_refresh
+      - lvgl.page.show: page_radar
   - platform: template
     id: ha_timer_start
     name: "Timer iniciar"

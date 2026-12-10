@@ -131,7 +131,8 @@ no transporta automáticamente la API nativa de ESPHome.
 ## Primera implementación
 
 - Formulario de alta por dispositivo ESPHome con portador opcional.
-- Seis selectores persistentes en el mismo dispositivo: portador y cinco trackers.
+- Seis selectores persistentes en una ficha de configuración enlazada: portador y
+  cinco trackers. HA 2026.8+ separa las fichas por entrada de integración.
 - Catálogo automático, referencias actualizadas al renombrar entidades y aviso de
   referencias desaparecidas. No se asigna ninguna persona o mascota por defecto.
 - Acción nativa ESPHome `radar_sync`, protocolo JSON v1 y sensor `Radar API` para
