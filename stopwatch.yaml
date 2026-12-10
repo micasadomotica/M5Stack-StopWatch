@@ -39,7 +39,7 @@ globals:
     initial_value: "true"
 
 external_components:
-  - source: github://TitoTB/M5Stack-StopWatch@main
+  - source: github://micasadomotica/M5Stack-StopWatch@main
     components: [stopwatch_power, stopwatch_battery, stopwatch_audio]
     refresh: 1s
 

@@ -12,8 +12,8 @@ substitutions:
   climate: climate.salon
   fan_ceiling: fan.ventilador_estudio
   printer_3d: switch.impresora_3d
-  background_image: https://raw.githubusercontent.com/TitoTB/M5Stack-StopWatch/refs/heads/main/assets/bg_db_lines.png
-  assist_image: https://raw.githubusercontent.com/TitoTB/M5Stack-StopWatch/refs/heads/main/assets/goku.png
+  background_image: https://raw.githubusercontent.com/micasadomotica/M5Stack-StopWatch/refs/heads/main/assets/bg_db_lines.png
+  assist_image: https://raw.githubusercontent.com/micasadomotica/M5Stack-StopWatch/refs/heads/main/assets/goku.png
 
 # Other settings
 # Otros ajustes
@@ -91,7 +91,7 @@ captive_portal:
 improv_serial:
 
 external_components:
-  - source: github://TitoTB/M5Stack-StopWatch@main
+  - source: github://micasadomotica/M5Stack-StopWatch@main
     components: [stopwatch_power, stopwatch_battery, stopwatch_audio, stopwatch_mipi_spi]
     refresh: 1s
 

@@ -1,0 +1,22 @@
+# Importar en ESPHome Builder como dragon-ball-radar.yaml.
+# Preparación solamente: no instalar hasta revisar las entidades y el acceso OTA.
+substitutions:
+  name: dragon-ball-radar
+  friendly_name: Dragon Ball Radar
+  # PENDIENTE: sustituir las entidades de ejemplo del autor por las de tu casa.
+  light_ceiling: light.ventilador_estudio
+  cover1: cover.estor_estudio_1
+  climate: climate.salon
+  fan_ceiling: fan.ventilador_estudio
+  printer_3d: switch.impresora_3d
+
+packages:
+  radar:
+    url: https://github.com/micasadomotica/M5Stack-StopWatch
+    ref: main
+    files: [dragonball_radar.yaml]
+    refresh: 0s
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password

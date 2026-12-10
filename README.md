@@ -1,5 +1,23 @@
 # Dragon Ball Radar (M5Stack StopWatch)
 
+## Fork de micasadomotica: ESPHome Builder
+
+Importa `examples/dragon-ball-radar.yaml` en Builder como `dragon-ball-radar.yaml`.
+El proyecto carga `dragonball_radar.yaml` desde este fork. Los componentes propios
+y las imágenes también apuntan a este repositorio. Se conserva el trabajo original de TitoTB.
+
+Las claves `wifi_ssid` y `wifi_password` deben existir en el `secrets.yaml` local
+de Builder. No publiques credenciales en GitHub. Las cinco entidades de la pantalla
+siguen siendo ejemplos del autor: su personalización está pendiente.
+
+Guardar y validar esta configuración no instala firmware. Antes de una futura
+instalación, revisar las entidades, las credenciales de API/OTA del dispositivo y
+compilar. Los archivos `.bin` heredados son las compilaciones originales; no se
+han regenerado con los cambios de este fork.
+
+Para deshacer la incorporación, elimina solo `dragon-ball-radar.yaml` en Builder.
+El firmware que ya tiene el dispositivo no cambia al crear o eliminar el proyecto.
+
 ![Dragon Ball Radar built with an M5Stack StopWatch, alongside an illuminated Dragon Ball](assets/dragon-ball-radar.jpg)
 
 A Dragon Ball-inspired smart home controller built with the **M5Stack StopWatch**, **ESPHome**, and **Home Assistant**. A green radar interface, a 3D-printed enclosure, and a Dragon Ball display bring the look of the series to your desk—with touch controls, a voice assistant, timers, and alarms.
